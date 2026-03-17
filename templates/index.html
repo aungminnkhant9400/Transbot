@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transbot Control Panel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="hero-card">
+      <div class="hero-copy">
+        <p class="eyebrow">ROS Mobile Dashboard</p>
+        <h1>Transbot Control Panel</h1>
+        <p class="hero-text">Start your avoidance controller, monitor scan-based status, and stop the robot from a phone browser.</p>
+      </div>
+      <div class="hero-status">
+        <span class="status-pill" id="running-pill">Idle</span>
+        <span class="timestamp" id="updated-at">Last update: --</span>
+      </div>
+    </section>
+
+    <section class="panel-card">
+      <div class="section-heading">
+        <h2>Controls</h2>
+        <p>Large buttons for quick demo use.</p>
+      </div>
+      <div class="control-grid">
+        <button class="action-button primary" data-endpoint="/start/adaptive">Start Adaptive Avoidance</button>
+        <button class="action-button secondary" data-endpoint="/start/state">Start State Avoidance</button>
+        <button class="action-button warning" data-endpoint="/stop">Stop Robot</button>
+        <button class="action-button danger" data-endpoint="/estop">Emergency Stop</button>
+      </div>
+      <div class="action-feedback" id="action-feedback">Ready.</div>
+    </section>
+
+    <section class="panel-card">
+      <div class="section-heading">
+        <h2>Live Status</h2>
+        <p>Auto-refreshes every second from <code>/status</code>.</p>
+      </div>
+      <div class="status-grid">
+        <article class="status-card accent">
+          <span class="status-label">Running Mode</span>
+          <strong class="status-value" id="mode">idle</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Current State</span>
+          <strong class="status-value" id="state">UNKNOWN</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Front Distance</span>
+          <strong class="status-value" id="front">--</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Left Distance</span>
+          <strong class="status-value" id="left">--</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Right Distance</span>
+          <strong class="status-value" id="right">--</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Current Speed</span>
+          <strong class="status-value" id="speed">0.0</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Current Turn</span>
+          <strong class="status-value" id="turn">0.0</strong>
+        </article>
+        <article class="status-card">
+          <span class="status-label">Running</span>
+          <strong class="status-value" id="running">false</strong>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const elements = {
+      mode: document.getElementById('mode'),
+      state: document.getElementById('state'),
+      front: document.getElementById('front'),
+      left: document.getElementById('left'),
+      right: document.getElementById('right'),
+      speed: document.getElementById('speed'),
+      turn: document.getElementById('turn'),
+      running: document.getElementById('running'),
+      runningPill: document.getElementById('running-pill'),
+      updatedAt: document.getElementById('updated-at'),
+      feedback: document.getElementById('action-feedback')
+    };
+
+    function formatMetric(value) {
+      if (value === null || value === undefined) {
+        return '--';
+      }
+      if (typeof value === 'number') {
+        return value.toFixed(2);
+      }
+      return value;
+    }
+
+    function formatTimestamp(value) {
+      if (!value) {
+        return 'Last update: --';
+      }
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        return `Last update: ${value}`;
+      }
+      return `Last update: ${date.toLocaleTimeString()}`;
+    }
+
+    function updateStatus(data) {
+      elements.mode.textContent = data.mode ?? 'idle';
+      elements.state.textContent = data.state ?? 'UNKNOWN';
+      elements.front.textContent = formatMetric(data.front);
+      elements.left.textContent = formatMetric(data.left);
+      elements.right.textContent = formatMetric(data.right);
+      elements.speed.textContent = formatMetric(data.speed ?? 0.0);
+      elements.turn.textContent = formatMetric(data.turn ?? 0.0);
+      elements.running.textContent = String(Boolean(data.running));
+      elements.updatedAt.textContent = formatTimestamp(data.updated_at);
+
+      const isRunning = Boolean(data.running);
+      elements.runningPill.textContent = isRunning ? 'Running' : 'Idle';
+      elements.runningPill.classList.toggle('is-running', isRunning);
+      elements.runningPill.classList.toggle('is-idle', !isRunning);
+    }
+
+    async function loadStatus() {
+      try {
+        const response = await fetch('/status', { cache: 'no-store' });
+        const data = await response.json();
+        updateStatus(data);
+      } catch (error) {
+        elements.feedback.textContent = `Status refresh failed: ${error.message}`;
+      }
+    }
+
+    async function sendAction(endpoint, label) {
+      elements.feedback.textContent = `${label} requested...`;
+
+      try {
+        const response = await fetch(endpoint, { method: 'POST' });
+        const payload = await response.json();
+        elements.feedback.textContent = payload.message || `${label} complete.`;
+      } catch (error) {
+        elements.feedback.textContent = `${label} failed: ${error.message}`;
+      }
+
+      loadStatus();
+    }
+
+    document.querySelectorAll('[data-endpoint]').forEach((button) => {
+      button.addEventListener('click', () => sendAction(button.dataset.endpoint, button.textContent.trim()));
+    });
+
+    loadStatus();
+    setInterval(loadStatus, 1000);
+  </script>
+</body>
+</html>

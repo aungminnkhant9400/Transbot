@@ -1,0 +1,11 @@
+{
+  "mode": "idle",
+  "state": "UNKNOWN",
+  "front": null,
+  "left": null,
+  "right": null,
+  "speed": 0.0,
+  "turn": 0.0,
+  "running": false,
+  "updated_at": null
+}
